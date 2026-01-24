@@ -1,0 +1,121 @@
+# trigger-develop-ci
+
+# trigger-ci
+
+name: CI Metrics Automation
+
+on:
+  push:
+    branches: [ main, develop ]
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Create metrics folder
+        run: mkdir -p metrics-reports
+
+      - name: Lines of code added (last commit)
+        run: |
+          git diff --numstat HEAD~1 > metrics-reports/loc.txt || echo "No previous commit to diff" > metrics-reports/loc.txt
+
+      - name: Build application
+        run: npm run build
+
+      - name: Install Lighthouse
+        run: npm install -g lighthouse
+
+      - name: Lighthouse samples (30 runs) + P90/P99
+        run: |
+          cat > metrics-reports/lighthouse_percentiles.cjs <<'JS'
+          const { execSync } = require("child_process");
+          const fs = require("fs");
+
+          const url = "https://main.d39g9kgllpei98.amplifyapp.com";
+          const runsRequested = 30;
+
+          let fcp = [];
+          let tti = [];
+          let okRuns = 0;
+
+          for (let i = 0; i < runsRequested; i++) {
+            const outPath = `metrics-reports/lh-${i}.json`;
+            try {
+              execSync(
+                `lighthouse ${url} --only-categories=performance --output=json --output-path=${outPath} --quiet --chrome-flags="--no-sandbox --headless"`,
+                { stdio: "ignore" }
+              );
+              const r = JSON.parse(fs.readFileSync(outPath, "utf8"));
+              fcp.push(r.audits["first-contentful-paint"].numericValue);
+              tti.push(r.audits["interactive"].numericValue);
+              okRuns++;
+            } catch (e) {
+              // occasional flakes are okay; continue
+            }
+          }
+
+          const pct = (arr, p) => {
+            if (!arr.length) return null;
+            const s = [...arr].sort((a, b) => a - b);
+            const idx = Math.ceil((p / 100) * s.length) - 1;
+            return s[Math.max(0, Math.min(idx, s.length - 1))];
+          };
+
+          const out = {
+            url,
+            requested_samples: runsRequested,
+            collected_samples: okRuns,
+            fcp_ms: { p90: pct(fcp, 90), p99: pct(fcp, 99) },
+            tti_ms: { p90: pct(tti, 90), p99: pct(tti, 99) }
+          };
+
+          fs.writeFileSync("metrics-reports/percentiles.json", JSON.stringify(out, null, 2));
+          fs.writeFileSync("metrics-reports/latency.json", JSON.stringify({ fcp, tti }, null, 2));
+          console.log(out);
+          JS
+
+          node metrics-reports/lighthouse_percentiles.cjs
+
+
+      - name: Jellyfish code efficiency (non-blocking)
+        continue-on-error: true
+        run: |
+          npm install -g jellyfish || true
+          jellyfish > metrics-reports/jellyfish.txt 2>&1 || echo "Jellyfish failed on this runner. See logs above." >> metrics-reports/jellyfish.txt
+
+
+      - name: Create human-readable summary
+        run: |
+          echo "# CI Metrics Summary" > metrics-reports/summary.md
+          echo "" >> metrics-reports/summary.md
+
+          echo "## LOC (last commit)" >> metrics-reports/summary.md
+          cat metrics-reports/loc.txt >> metrics-reports/summary.md
+          echo "" >> metrics-reports/summary.md
+
+          echo "## Lighthouse Percentiles (P90 / P99)" >> metrics-reports/summary.md
+          node -e "const p=require('./metrics-reports/percentiles.json'); console.log('- URL:', p.url); console.log('- Samples collected:', p.collected_samples); console.log('- FCP p90 (ms):', p.fcp_ms.p90); console.log('- FCP p99 (ms):', p.fcp_ms.p99); console.log('- TTI p90 (ms):', p.tti_ms.p90); console.log('- TTI p99 (ms):', p.tti_ms.p99);" >> metrics-reports/summary.md
+          echo "" >> metrics-reports/summary.md
+
+          echo "## Jellyfish (first 50 lines)" >> metrics-reports/summary.md
+          head -n 50 metrics-reports/jellyfish.txt >> metrics-reports/summary.md
+
+      - name: Upload metrics reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: metrics-reports
+          path: metrics-reports/
+
+

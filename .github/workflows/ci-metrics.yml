@@ -1,3 +1,5 @@
+# trigger-ci
+
 name: CI Metrics Automation
 
 on:
@@ -30,10 +32,59 @@ jobs:
       - name: Build application
         run: npm run build
 
+      - name: Install Lighthouse
+        run: npm install -g lighthouse
+
       - name: Lighthouse samples (30 runs) + P90/P99
         run: |
-          npm install -g lighthouse
-          node -e "const {execSync}=require('child_process'); const fs=require('fs'); const url='https://main.d39g9kgllpei98.amplifyapp.com'; let fcp=[], tti=[]; const runs=30; for(let i=0;i<runs;i++){ try{ execSync(`lighthouse ${url} --only-categories=performance --output=json --output-path=metrics-reports/lh-${i}.json --quiet --chrome-flags='--no-sandbox --headless'`, {stdio:'ignore'}); const r=JSON.parse(fs.readFileSync(`metrics-reports/lh-${i}.json`,'utf8')); fcp.push(r.audits['first-contentful-paint'].numericValue); tti.push(r.audits['interactive'].numericValue); } catch(e){ /* ignore occasional flake */ } } const pct=(arr,p)=>{ if(!arr.length) return null; arr=[...arr].sort((a,b)=>a-b); const idx=Math.ceil((p/100)*arr.length)-1; return arr[Math.max(0,Math.min(idx,arr.length-1))]; }; const out={ url, requested_samples:runs, collected_samples:{ fcp: fcp.length, tti: tti.length }, fcp_ms:{ p90:pct(fcp,90), p99:pct(fcp,99) }, tti_ms:{ p90:pct(tti,90), p99:pct(tti,99) } }; fs.writeFileSync('metrics-reports/percentiles.json', JSON.stringify(out,null,2)); fs.writeFileSync('metrics-reports/latency.json', JSON.stringify({fcp, tti}, null, 2)); console.log(out);"
+          cat > metrics-reports/lighthouse_percentiles.js <<'JS'
+          const { execSync } = require("child_process");
+          const fs = require("fs");
+
+          const url = "https://main.d39g9kgllpei98.amplifyapp.com";
+          const runsRequested = 30;
+
+          let fcp = [];
+          let tti = [];
+          let okRuns = 0;
+
+          for (let i = 0; i < runsRequested; i++) {
+            const outPath = `metrics-reports/lh-${i}.json`;
+            try {
+              execSync(
+                `lighthouse ${url} --only-categories=performance --output=json --output-path=${outPath} --quiet --chrome-flags="--no-sandbox --headless"`,
+                { stdio: "ignore" }
+              );
+              const r = JSON.parse(fs.readFileSync(outPath, "utf8"));
+              fcp.push(r.audits["first-contentful-paint"].numericValue);
+              tti.push(r.audits["interactive"].numericValue);
+              okRuns++;
+            } catch (e) {
+              // occasional flakes are okay; continue
+            }
+          }
+
+          const pct = (arr, p) => {
+            if (!arr.length) return null;
+            const s = [...arr].sort((a, b) => a - b);
+            const idx = Math.ceil((p / 100) * s.length) - 1;
+            return s[Math.max(0, Math.min(idx, s.length - 1))];
+          };
+
+          const out = {
+            url,
+            requested_samples: runsRequested,
+            collected_samples: okRuns,
+            fcp_ms: { p90: pct(fcp, 90), p99: pct(fcp, 99) },
+            tti_ms: { p90: pct(tti, 90), p99: pct(tti, 99) }
+          };
+
+          fs.writeFileSync("metrics-reports/percentiles.json", JSON.stringify(out, null, 2));
+          fs.writeFileSync("metrics-reports/latency.json", JSON.stringify({ fcp, tti }, null, 2));
+          console.log(out);
+          JS
+
+          node metrics-reports/lighthouse_percentiles.js
 
       - name: Jellyfish code efficiency
         run: |
@@ -49,8 +100,8 @@ jobs:
           cat metrics-reports/loc.txt >> metrics-reports/summary.md
           echo "" >> metrics-reports/summary.md
 
-          echo "## Lighthouse Percentiles (from CI samples)" >> metrics-reports/summary.md
-          node -e "const p=require('./metrics-reports/percentiles.json'); console.log('- URL:', p.url); console.log('- Samples requested:', p.requested_samples); console.log('- Samples collected (FCP/TTI):', p.collected_samples.fcp, '/', p.collected_samples.tti); console.log('- FCP p90 (ms):', p.fcp_ms.p90); console.log('- FCP p99 (ms):', p.fcp_ms.p99); console.log('- TTI p90 (ms):', p.tti_ms.p90); console.log('- TTI p99 (ms):', p.tti_ms.p99);" >> metrics-reports/summary.md
+          echo "## Lighthouse Percentiles (P90 / P99)" >> metrics-reports/summary.md
+          node -e "const p=require('./metrics-reports/percentiles.json'); console.log('- URL:', p.url); console.log('- Samples collected:', p.collected_samples); console.log('- FCP p90 (ms):', p.fcp_ms.p90); console.log('- FCP p99 (ms):', p.fcp_ms.p99); console.log('- TTI p90 (ms):', p.tti_ms.p90); console.log('- TTI p99 (ms):', p.tti_ms.p99);" >> metrics-reports/summary.md
           echo "" >> metrics-reports/summary.md
 
           echo "## Jellyfish (first 50 lines)" >> metrics-reports/summary.md
@@ -61,4 +112,5 @@ jobs:
         with:
           name: metrics-reports
           path: metrics-reports/
+
 

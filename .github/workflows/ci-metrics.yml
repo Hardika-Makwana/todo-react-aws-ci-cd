@@ -89,10 +89,12 @@ jobs:
           node metrics-reports/lighthouse_percentiles.cjs
 
 
-      - name: Jellyfish code efficiency
+      - name: Jellyfish code efficiency (non-blocking)
+        continue-on-error: true
         run: |
-          npm install -g jellyfish
-          jellyfish > metrics-reports/jellyfish.txt || echo "Jellyfish failed to run" > metrics-reports/jellyfish.txt
+          npm install -g jellyfish || true
+          jellyfish > metrics-reports/jellyfish.txt 2>&1 || echo "Jellyfish failed on this runner. See logs above." >> metrics-reports/jellyfish.txt
+
 
       - name: Create human-readable summary
         run: |

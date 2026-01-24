@@ -1,3 +1,5 @@
+# trigger-ci
+
 name: CI Metrics Automation
 
 on:

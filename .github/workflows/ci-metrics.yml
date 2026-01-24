@@ -37,7 +37,7 @@ jobs:
 
       - name: Lighthouse samples (30 runs) + P90/P99
         run: |
-          cat > metrics-reports/lighthouse_percentiles.js <<'JS'
+          cat > metrics-reports/lighthouse_percentiles.cjs <<'JS'
           const { execSync } = require("child_process");
           const fs = require("fs");
 
@@ -84,7 +84,8 @@ jobs:
           console.log(out);
           JS
 
-          node metrics-reports/lighthouse_percentiles.js
+          node metrics-reports/lighthouse_percentiles.cjs
+
 
       - name: Jellyfish code efficiency
         run: |

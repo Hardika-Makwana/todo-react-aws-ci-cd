@@ -1,0 +1,50 @@
+name: CI Metrics Automation
+
+on:
+  push:
+    branches: [ main, develop ]
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      - name: Install dependencies
+        run: npm install
+      
+      - name: Create metrics folder
+        run: mkdir -p metrics-reports
+
+      - name: Lines of code added
+        run: |
+          git diff --numstat HEAD~1 > metrics-reports/loc.txt
+
+      - name: Build application
+        run: npm run build
+
+      - name: Lighthouse performance metrics
+        run: |
+          npm install -g lighthouse
+          lighthouse https://main.d39g9kgllpei98.amplifyapp.com \
+            --only-categories=performance \
+            --output=json \
+            --output-path=metrics-reports/latency.json
+
+      - name: Jellyfish code efficiency
+        run: |
+          npm install -g jellyfish
+          jellyfish > metrics-reports/jellyfish.txt
+
+      - name: Upload metrics reports
+        uses: actions/upload-artifact@v3
+        with:
+          name: metrics-reports
+          path: metrics-reports/

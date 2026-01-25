@@ -1,12 +1,12 @@
-# trigger-develop-ci
-
-# trigger-ci
-
 name: CI Metrics Automation
 
 on:
   push:
     branches: [ main, develop ]
+
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   metrics:
@@ -88,13 +88,29 @@ jobs:
 
           node metrics-reports/lighthouse_percentiles.cjs
 
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::684844593420:role/GitHubActionsTodoMetricsRole
+          aws-region: ap-south-1
+
+      - name: Publish P90/P99 to CloudWatch
+        run: |
+          node -e "const p=require('./metrics-reports/percentiles.json'); console.log(`FCP_P90=${p.fcp_ms.p90}`); console.log(`FCP_P99=${p.fcp_ms.p99}`); console.log(`TTI_P90=${p.tti_ms.p90}`); console.log(`TTI_P99=${p.tti_ms.p99}`);" >> $GITHUB_ENV
+
+          aws cloudwatch put-metric-data \
+            --namespace "TodoReact/CICD" \
+            --metric-data \
+            MetricName=FCP_P90_ms,Value=$FCP_P90,Unit=Milliseconds,Dimensions=[{Name=Branch,Value=${GITHUB_REF_NAME}},{Name=Repo,Value=${GITHUB_REPOSITORY}}] \
+            MetricName=FCP_P99_ms,Value=$FCP_P99,Unit=Milliseconds,Dimensions=[{Name=Branch,Value=${GITHUB_REF_NAME}},{Name=Repo,Value=${GITHUB_REPOSITORY}}] \
+            MetricName=TTI_P90_ms,Value=$TTI_P90,Unit=Milliseconds,Dimensions=[{Name=Branch,Value=${GITHUB_REF_NAME}},{Name=Repo,Value=${GITHUB_REPOSITORY}}] \
+            MetricName=TTI_P99_ms,Value=$TTI_P99,Unit=Milliseconds,Dimensions=[{Name=Branch,Value=${GITHUB_REF_NAME}},{Name=Repo,Value=${GITHUB_REPOSITORY}}]
 
       - name: Jellyfish code efficiency (non-blocking)
         continue-on-error: true
         run: |
           npm install -g jellyfish || true
           jellyfish > metrics-reports/jellyfish.txt 2>&1 || echo "Jellyfish failed on this runner. See logs above." >> metrics-reports/jellyfish.txt
-
 
       - name: Create human-readable summary
         run: |
@@ -117,5 +133,6 @@ jobs:
         with:
           name: metrics-reports
           path: metrics-reports/
+
 
 

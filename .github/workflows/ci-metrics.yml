@@ -69,7 +69,20 @@ jobs:
         run: |
           node -e "const p=require('./metrics-reports/latency.json'); console.log('FCP_P90='+p.fcp_p90); console.log('FCP_P99='+p.fcp_p99); console.log('TTI_P90='+p.tti_p90); console.log('TTI_P99='+p.tti_p99)" >> $GITHUB_ENV
 
-      # -------- Efficiency (real & stable) --------
+      # -------- Jellyfish (REAL) --------
+      - name: Jellyfish (Node 14 container)
+        run: |
+          mkdir -p metrics-reports
+          docker run --rm -v "$PWD:/app" -w /app node:14-bullseye \
+            bash -lc "npm i -g jellyfish >/dev/null 2>&1 && jellyfish > metrics-reports/jellyfish.txt"
+
+      - name: Extract Jellyfish score
+        run: |
+          SCORE=$(grep -oE '[0-9]+(\.[0-9]+)?' metrics-reports/jellyfish.txt | head -n 1 || echo 0)
+          echo "JELLYFISH_SCORE=$SCORE" >> $GITHUB_ENV
+          echo "$SCORE" > metrics-reports/jellyfish_score.txt
+
+      # -------- Efficiency (extra proxies) --------
       - name: Code efficiency (lint + build size)
         continue-on-error: true
         run: |
@@ -99,14 +112,8 @@ jobs:
             MetricName=TTI_P90_ms,Value=$TTI_P90,Unit=Milliseconds \
             MetricName=TTI_P99_ms,Value=$TTI_P99,Unit=Milliseconds \
             MetricName=LintWarnings,Value=$LINT_WARNINGS,Unit=Count \
-            MetricName=BuildSizeKB,Value=$BUILD_SIZE_KB,Unit=Kilobytes
-
-      # -------- Jellyfish (evidence only) --------
-      - name: Jellyfish (non-blocking)
-        continue-on-error: true
-        run: |
-          npm install -g jellyfish || true
-          jellyfish > metrics-reports/jellyfish.txt 2>&1 || echo "Jellyfish failed" >> metrics-reports/jellyfish.txt
+            MetricName=BuildSizeKB,Value=$BUILD_SIZE_KB,Unit=Kilobytes \
+            MetricName=JellyfishScore,Value=$JELLYFISH_SCORE,Unit=None
 
       # -------- Summary --------
       - name: Create summary
@@ -119,12 +126,14 @@ jobs:
           echo "TTI P99: $TTI_P99 ms" >> metrics-reports/summary.md
           echo "Lint warnings: $LINT_WARNINGS" >> metrics-reports/summary.md
           echo "Build size (KB): $BUILD_SIZE_KB" >> metrics-reports/summary.md
+          echo "Jellyfish score: $JELLYFISH_SCORE" >> metrics-reports/summary.md
 
       - name: Upload metrics
         uses: actions/upload-artifact@v4
         with:
           name: metrics-reports
           path: metrics-reports/
+
 
 
 

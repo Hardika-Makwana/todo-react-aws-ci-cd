@@ -40,6 +40,20 @@ Our project welcomes contributions from any member of our community.
 To get started contributing, please see our [Contributor Guide](CONTRIBUTING.md).
 
 By participating in and contributing to our projects and discussions, you acknowledge that you have read and agree to our [Code of Conduct](CODE_OF_CONDUCT.md).
+## CI/CD Metrics Tracking
+
+This project uses an automated CI/CD pipeline with GitHub Actions and AWS CloudWatch.
+
+The following metrics are captured on every push:
+
+- Lines of Code Added (LOC)
+- P90 and P99 Latency (Lighthouse)
+- Code Efficiency (Jellyfish)
+- Build Size
+- Lint Warnings
+
+These metrics help in monitoring code quality and performance over time.
+
 
 ## License
 

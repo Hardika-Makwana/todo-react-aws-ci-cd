@@ -1,8 +1,25 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: "https://mdn.github.io/todo-react/"
-})
+  // IMPORTANT for Amplify root hosting:
+  base: "/",
+
+  build: {
+    // splits big bundles into smaller cached chunks
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom"],
+        },
+      },
+    },
+
+    // optional small optimizations
+    cssCodeSplit: true,
+    sourcemap: false,
+  },
+});
+
+

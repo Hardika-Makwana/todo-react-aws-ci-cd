@@ -53,6 +53,12 @@ The following metrics are captured on every push:
 - Lint Warnings
 
 These metrics help in monitoring code quality and performance over time.
+## Metrics
+
+This project uses GitHub Actions + AWS CloudWatch to track:
+- LOC added per push
+- Lighthouse P90/P99 latency
+- Jellyfish code efficiency
 
 
 ## License

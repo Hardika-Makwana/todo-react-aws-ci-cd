@@ -1,7 +1,3 @@
-# trigger-develop-ci
-
-# trigger-ci
-
 name: CI Metrics Automation
 
 on:
@@ -15,6 +11,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -27,9 +25,26 @@ jobs:
       - name: Create metrics folder
         run: mkdir -p metrics-reports
 
-      - name: Lines of code added (last commit)
+      # ✅ FIXED LOC: counts lines added across the whole push (works for merges too)
+      - name: Lines of code added (push range)
+        shell: bash
         run: |
-          git diff --numstat HEAD~1 > metrics-reports/loc.txt || echo "No previous commit to diff" > metrics-reports/loc.txt
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+
+          # If BEFORE is empty or all zeros (rare), fallback to previous commit
+          if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            BEFORE="$(git rev-parse "${AFTER}^" 2>/dev/null || echo "")"
+          fi
+
+          if [[ -z "$BEFORE" ]]; then
+            echo "0" > metrics-reports/loc.txt
+            exit 0
+          fi
+
+          echo "Diff range: $BEFORE..$AFTER"
+          ADDED=$(git diff --numstat "$BEFORE" "$AFTER" | awk '{added+=$1} END {print added+0}')
+          echo "$ADDED" > metrics-reports/loc.txt
 
       - name: Build application
         run: npm run build
@@ -88,20 +103,18 @@ jobs:
 
           node metrics-reports/lighthouse_percentiles.cjs
 
-
       - name: Jellyfish code efficiency (non-blocking)
         continue-on-error: true
         run: |
           npm install -g jellyfish || true
           jellyfish > metrics-reports/jellyfish.txt 2>&1 || echo "Jellyfish failed on this runner. See logs above." >> metrics-reports/jellyfish.txt
 
-
       - name: Create human-readable summary
         run: |
           echo "# CI Metrics Summary" > metrics-reports/summary.md
           echo "" >> metrics-reports/summary.md
 
-          echo "## LOC (last commit)" >> metrics-reports/summary.md
+          echo "## LOC added (this push)" >> metrics-reports/summary.md
           cat metrics-reports/loc.txt >> metrics-reports/summary.md
           echo "" >> metrics-reports/summary.md
 
@@ -117,5 +130,6 @@ jobs:
         with:
           name: metrics-reports
           path: metrics-reports/
+
 
 

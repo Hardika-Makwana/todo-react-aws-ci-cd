@@ -59,6 +59,7 @@ This project uses GitHub Actions + AWS CloudWatch to track:
 - LOC added per push
 - Lighthouse P90/P99 latency
 - Jellyfish code efficiency
+-new line
 
 
 ## License

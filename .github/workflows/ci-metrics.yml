@@ -134,7 +134,7 @@ jobs:
           echo "Note: Jellyfish is attempted automatically. If it fails due to upstream dependency incompatibility, the run continues and the error output is stored in jellyfish.txt." >> metrics-reports/summary.md
 
       - name: Upload metrics
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: metrics-reports
           path: metrics-reports/
